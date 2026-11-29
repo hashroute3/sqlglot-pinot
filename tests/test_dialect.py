@@ -6,6 +6,8 @@ import sqlglot
 from corpus import CROSS, NATIVE
 from sqlglot_pinot import Pinot
 
+SQLGLOT_MAJOR = int(sqlglot.__version__.split(".")[0])
+
 
 def pinot(sql: str, read: str = "pinot") -> str:
     return sqlglot.transpile(sql, read=read, write="pinot")[0]
@@ -98,6 +100,8 @@ def test_other_dialects_to_pinot(read, sql, expected):
     ],
 )
 def test_pinot_to_other_dialects(write, expected):
+    if write == "bigquery" and SQLGLOT_MAJOR < 30:
+        pytest.skip("sqlglot 29's BigQuery generator writes APPROX_QUANTILE")
     sql = "SELECT DATEDIFF('DAY', a, b), DISTINCTCOUNTHLL(x), PERCENTILETDIGEST(x, 90), NOW()"
     assert sqlglot.transpile(sql, read="pinot", write=write)[0] == expected
 

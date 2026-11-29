@@ -33,7 +33,7 @@ Installing the package registers the dialect with sqlglot under the name
 from sqlglot_pinot import Pinot
 ```
 
-Requires Python 3.10+ and sqlglot 30 or later.
+Requires Python 3.10+ and sqlglot 29 or later.
 
 ## What it handles
 

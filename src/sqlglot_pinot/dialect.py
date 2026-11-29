@@ -135,6 +135,11 @@ class Pinot(Trino):
                 "JSON_EXTRACT_SCALAR", e.this, e.expression, exp.Literal.string("STRING")
             ),
             exp.StartsWith: lambda self, e: self.func("STARTSWITH", e.this, e.expression),
+            # Pinot documents SUBSTR; Trino's generator writes SUBSTRING on some
+            # sqlglot versions and SUBSTR on others.
+            exp.Substring: lambda self, e: self.func(
+                "SUBSTR", e.this, e.args.get("start"), e.args.get("length")
+            ),
             exp.Stddev: lambda self, e: self.func("STDDEV_SAMP", e.this),
             exp.StddevSamp: lambda self, e: self.func("STDDEV_SAMP", e.this),
             exp.StddevPop: lambda self, e: self.func("STDDEV_POP", e.this),
