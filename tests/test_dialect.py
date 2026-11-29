@@ -1,0 +1,115 @@
+"""Unit tests for the Pinot dialect. They need no Pinot cluster."""
+
+import pytest
+import sqlglot
+
+from corpus import CROSS, NATIVE
+from sqlglot_pinot import Pinot
+
+
+def pinot(sql: str, read: str = "pinot") -> str:
+    return sqlglot.transpile(sql, read=read, write="pinot")[0]
+
+
+def test_registered_as_a_plugin_dialect():
+    """The entry point makes the dialect available by name."""
+    assert sqlglot.Dialect.get_or_raise("pinot").__class__ is Pinot
+
+
+@pytest.mark.parametrize("sql,expected", NATIVE, ids=[s[:60] for s, _ in NATIVE])
+def test_pinot_sql_round_trips(sql, expected):
+    assert pinot(sql) == (expected or sql)
+
+
+@pytest.mark.parametrize(
+    "read,sql,expected",
+    [
+        # Statistics
+        (
+            "postgres",
+            "SELECT STDDEV(x), VARIANCE(x) FROM t",
+            "SELECT STDDEV_SAMP(x), VAR_SAMP(x) FROM t",
+        ),
+        (
+            "postgres",
+            "SELECT STDDEV_POP(x), VAR_POP(x) FROM t",
+            "SELECT STDDEV_POP(x), VAR_POP(x) FROM t",
+        ),
+        ("trino", "SELECT APPROX_DISTINCT(x) FROM t", "SELECT DISTINCTCOUNTHLL(x) FROM t"),
+        ("bigquery", "SELECT APPROX_COUNT_DISTINCT(x) FROM t", "SELECT DISTINCTCOUNTHLL(x) FROM t"),
+        (
+            "trino",
+            "SELECT APPROX_PERCENTILE(x, 0.9) FROM t",
+            "SELECT PERCENTILETDIGEST(x, 90) FROM t",
+        ),
+        (
+            "trino",
+            "SELECT APPROX_PERCENTILE(x, 0.995) FROM t",
+            "SELECT PERCENTILETDIGEST(x, 99.5) FROM t",
+        ),
+        # Dates
+        ("postgres", "SELECT CURRENT_TIMESTAMP", "SELECT NOW()"),
+        ("bigquery", "SELECT CURRENT_TIMESTAMP()", "SELECT NOW()"),
+        ("trino", "SELECT DATE_DIFF('day', a, b)", "SELECT DATEDIFF('DAY', a, b)"),
+        ("duckdb", "SELECT DATE_DIFF('hour', a, b)", "SELECT DATEDIFF('HOUR', a, b)"),
+        ("bigquery", "SELECT DATE_DIFF(b, a, DAY)", "SELECT DATEDIFF('DAY', a, b)"),
+        # Types: Pinot's names, without parameters or time zones
+        ("postgres", "SELECT CAST(x AS VARCHAR(10))", "SELECT CAST(x AS STRING)"),
+        ("postgres", "SELECT CAST(x AS BIGINT)", "SELECT CAST(x AS LONG)"),
+        ("postgres", "SELECT CAST(x AS DECIMAL(10, 2))", "SELECT CAST(x AS BIG_DECIMAL)"),
+        ("postgres", "SELECT CAST(x AS TIMESTAMPTZ)", "SELECT CAST(x AS TIMESTAMP)"),
+        ("postgres", "SELECT CAST(x AS BYTEA)", "SELECT CAST(x AS BYTES)"),
+        # Identifiers and strings
+        ("mysql", "SELECT `a b` FROM t", 'SELECT "a b" FROM t'),
+        ("postgres", "SELECT 'it''s'", "SELECT 'it''s'"),
+        (
+            "postgres",
+            "SELECT x FROM t WHERE y ILIKE '%a%'",
+            "SELECT x FROM t WHERE LOWER(y) LIKE LOWER('%a%')",
+        ),
+        ("postgres", "SELECT x FROM t LIMIT 3 OFFSET 2", "SELECT x FROM t LIMIT 3 OFFSET 2"),
+        # JSON: Pinot needs a result type
+        (
+            "postgres",
+            "SELECT j ->> 'a' FROM t",
+            "SELECT JSON_EXTRACT_SCALAR(j, '$.a', 'STRING') FROM t",
+        ),
+    ],
+)
+def test_other_dialects_to_pinot(read, sql, expected):
+    assert pinot(sql, read=read) == expected
+
+
+@pytest.mark.parametrize(
+    "write,expected",
+    [
+        (
+            "trino",
+            "SELECT DATE_DIFF('DAY', a, b), APPROX_DISTINCT(x), APPROX_PERCENTILE(x, 0.9), CURRENT_TIMESTAMP",
+        ),
+        (
+            "bigquery",
+            "SELECT DATE_DIFF(b, a, DAY), APPROX_COUNT_DISTINCT(x), APPROX_QUANTILES(x, 10)[9], CURRENT_TIMESTAMP()",
+        ),
+        (
+            "snowflake",
+            "SELECT DATEDIFF(DAY, a, b), APPROX_COUNT_DISTINCT(x), APPROX_PERCENTILE(x, 0.9), CURRENT_TIMESTAMP()",
+        ),
+    ],
+)
+def test_pinot_to_other_dialects(write, expected):
+    sql = "SELECT DATEDIFF('DAY', a, b), DISTINCTCOUNTHLL(x), PERCENTILETDIGEST(x, 90), NOW()"
+    assert sqlglot.transpile(sql, read="pinot", write=write)[0] == expected
+
+
+def test_function_names_keep_their_case():
+    """Pinot documents camelCase names; they pass through as written."""
+    assert pinot("SELECT ToDateTime(ts, 'yyyy-MM-dd'), ago('P1D')") == (
+        "SELECT ToDateTime(ts, 'yyyy-MM-dd'), ago('P1D')"
+    )
+
+
+def test_cross_corpus_generates_without_errors():
+    """Every cross-dialect corpus query at least generates Pinot SQL."""
+    for read, sql in CROSS:
+        assert pinot(sql, read=read)
