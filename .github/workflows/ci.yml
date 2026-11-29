@@ -39,7 +39,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pinot: ["1.4.0"]
+        pinot: ["1.4.0", "1.5.1", "1.6.0"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

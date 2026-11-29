@@ -67,13 +67,15 @@ unchanged, and 29 queries from Postgres, Trino, MySQL, BigQuery, DuckDB and
 Snowflake that have to become SQL Pinot accepts.
 
 The unit tests check the generated SQL text. The live tests send every query to
-a real Pinot broker, and CI runs them against `apachepinot/pinot:1.4.0`. All 79
-pass on Pinot 1.4.0 and 1.5 with the multi-stage engine.
+a real Pinot broker, and CI runs them against Pinot 1.4.0, 1.5.1 and 1.6.0. All
+79 pass on each of those releases with the multi-stage engine.
+`scripts/check_versions.sh 1.6.0 1.5.1` runs the same check against fresh
+QuickStart containers on both engines.
 
 Run them yourself:
 
 ```bash
-docker run -p 8000:8000 -p 9000:9000 apachepinot/pinot:1.4.0 QuickStart -type batch
+docker run -p 8000:8000 -p 9000:9000 apachepinot/pinot:1.6.0 QuickStart -type batch
 PINOT_BROKER_URL=http://127.0.0.1:8000 pytest
 ```
 
