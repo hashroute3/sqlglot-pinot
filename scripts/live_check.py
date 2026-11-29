@@ -14,7 +14,7 @@ from pathlib import Path
 import sqlglot
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tests"))
-from corpus import CROSS, NATIVE  # noqa: E402
+from corpus import CROSS, NATIVE, SEMANTICS  # noqa: E402
 from sqlglot_pinot import Pinot  # noqa: E402
 
 MULTISTAGE = "true"
@@ -29,6 +29,14 @@ def pinot_error(broker: str, sql: str) -> str | None:
     if data.get("exceptions"):
         return data["exceptions"][0]["message"].splitlines()[0][:140]
     return None
+
+
+def pinot_rows(broker: str, sql: str) -> list:
+    options = f"useMultistageEngine={MULTISTAGE};timeoutMs=20000"
+    body = json.dumps({"sql": sql, "queryOptions": options}).encode()
+    req = urllib.request.Request(broker + "/query/sql", body, {"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        return json.load(resp)["resultTable"]["rows"]
 
 
 def main() -> int:
@@ -64,7 +72,15 @@ def main() -> int:
             failures += 1
             print(f"CROSS[{read}] FAIL  {sql}\n    -> {out}\n    !! {err}")
 
-    total = len(NATIVE) + len(CROSS)
+    for read, sql, expected in SEMANTICS:
+        out = sqlglot.transpile(sql, read=read, write=Pinot)[0]
+        err = pinot_error(args.broker, out)
+        got = None if err else pinot_rows(args.broker, out)
+        if err or got != expected:
+            failures += 1
+            print(f"SEMANTICS[{read}] FAIL  {sql}\n    -> {out}\n    !! {err or got}")
+
+    total = len(NATIVE) + len(CROSS) + len(SEMANTICS)
     print(f"\n{total - failures}/{total} passed")
     return 1 if failures else 0
 

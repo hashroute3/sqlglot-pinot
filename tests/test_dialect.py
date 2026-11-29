@@ -117,3 +117,40 @@ def test_cross_corpus_generates_without_errors():
     """Every cross-dialect corpus query at least generates Pinot SQL."""
     for read, sql in CROSS:
         assert pinot(sql, read=read)
+
+
+@pytest.mark.parametrize(
+    "read,sql,expected",
+    [
+        # Pinot's CONCAT treats a third argument as a separator.
+        ("postgres", "SELECT CONCAT(a, '_', b)", "SELECT CONCAT(CONCAT(a, '_'), b)"),
+        ("postgres", "SELECT CONCAT_WS('-', a, b, c)", "SELECT CONCAT(CONCAT(a, b, '-'), c, '-')"),
+        ("pinot", "SELECT CONCAT(a, b, '-')", "SELECT CONCAT(a, b, '-')"),
+        ("postgres", "SELECT a || '_' || b", "SELECT a || '_' || b"),
+        # Standard SUBSTRING is 1-based; Pinot's SUBSTR is 0-based with an end.
+        ("postgres", "SELECT SUBSTRING(s, 2, 3)", "SELECT SUBSTRING(s, 2, 3)"),
+        ("pinot", "SELECT SUBSTR(s, 1, 4)", "SELECT SUBSTRING(s, 2, 3)"),
+        ("pinot", "SELECT SUBSTR(s, 1, -1)", "SELECT SUBSTRING(s, 2)"),
+        ("pinot", "SELECT SUBSTR(s, i, j)", "SELECT SUBSTR(s, i, j)"),
+        # Pinot's STRPOS is 0-based; the standard position is 1-based.
+        ("postgres", "SELECT STRPOS(s, 'a')", "SELECT STRPOS(s, 'a') + 1"),
+        ("pinot", "SELECT STRPOS(s, 'a')", "SELECT STRPOS(s, 'a')"),
+    ],
+)
+def test_functions_pinot_reads_differently(read, sql, expected):
+    assert pinot(sql, read=read) == expected
+
+
+@pytest.mark.parametrize(
+    "sql,write,expected",
+    [
+        ("SELECT CONCAT(a, b, '-')", "duckdb", "SELECT CONCAT_WS('-', a, b)"),
+        ("SELECT SUBSTR(s, 1, 4)", "postgres", "SELECT SUBSTRING(s FROM 2 FOR 3)"),
+        ("SELECT STRPOS(s, 'a')", "postgres", "SELECT POSITION('a' IN s) - 1"),
+    ],
+)
+def test_pinot_semantics_carry_to_other_dialects(sql, write, expected):
+    # Some targets wrap the call (sqlglot 30 adds a NULL guard to CONCAT_WS),
+    # so the check is that the translated call is present.
+    expected_call = expected.removeprefix("SELECT ")
+    assert expected_call in sqlglot.transpile(sql, read="pinot", write=write)[0]

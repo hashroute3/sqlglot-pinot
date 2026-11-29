@@ -9,4 +9,4 @@ Installing the package registers the dialect under the name ``pinot``::
 from sqlglot_pinot.dialect import Pinot
 
 __all__ = ["Pinot"]
-__version__ = "0.1.1"
+__version__ = "0.1.2"

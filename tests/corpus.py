@@ -50,7 +50,14 @@ NATIVE = [
     (f"SELECT {TS} + INTERVAL '1' DAY FROM {B} LIMIT 1", None),
     # Strings, regular expressions and JSON
     (f'SELECT UPPER("teamID"), LOWER("teamID"), LENGTH("playerName") FROM {B} LIMIT 1', None),
-    (f'SELECT SUBSTR("playerName", 1, 3) FROM {B} LIMIT 1', None),
+    # Pinot's 0-based SUBSTR(s, start, end) comes back as the standard
+    # 1-based SUBSTRING(s, start, length), which Pinot also accepts.
+    (
+        f'SELECT SUBSTR("playerName", 1, 3) FROM {B} LIMIT 1',
+        f'SELECT SUBSTRING("playerName", 2, 2) FROM {B} LIMIT 1',
+    ),
+    (f"SELECT STRPOS(\"playerName\", 'a') FROM {B} LIMIT 1", None),
+    (f'SELECT CONCAT("teamID", "playerName", \'-\') FROM {B} LIMIT 1', None),
     (f'SELECT CONCAT("teamID", \'-\', "playerName") FROM {B} LIMIT 1', None),
     (f'SELECT "teamID" || \'-\' || "playerName" FROM {B} LIMIT 1', None),
     (f"SELECT STRPOS(\"playerName\", 'a') FROM {B} LIMIT 1", None),
@@ -122,4 +129,37 @@ CROSS = [
     ("duckdb", f'SELECT APPROX_COUNT_DISTINCT("teamID") FROM {B}'),
     ("snowflake", f"SELECT DATEDIFF(day, {TS}, {TS2}) FROM {B} LIMIT 1"),
     ("snowflake", f'SELECT APPROX_COUNT_DISTINCT("teamID") FROM {B}'),
+]
+
+# Queries whose results are checked, not just accepted: (read dialect, sql,
+# expected rows). These catch SQL that Pinot runs but reads differently, such
+# as its CONCAT, whose third argument is a separator.
+SEMANTICS = [
+    ("postgres", f"SELECT CONCAT('a', '_', 'b') FROM {B} LIMIT 1", [["a_b"]]),
+    ("postgres", f"SELECT CONCAT('a', 'b', 'c', 'd') FROM {B} LIMIT 1", [["abcd"]]),
+    ("postgres", f"SELECT CONCAT_WS('-', 'a', 'b', 'c') FROM {B} LIMIT 1", [["a-b-c"]]),
+    ("pinot", f"SELECT CONCAT('a', 'b', '-') FROM {B} LIMIT 1", [["a-b"]]),
+    ("postgres", f"SELECT 'a' || '_' || 'b' FROM {B} LIMIT 1", [["a_b"]]),
+    ("postgres", f"SELECT SUBSTRING('abcdef', 2, 3) FROM {B} LIMIT 1", [["bcd"]]),
+    ("postgres", f"SELECT STRPOS('abc', 'c') FROM {B} LIMIT 1", [[3]]),
+    ("postgres", f"SELECT LENGTH('abcd') FROM {B} LIMIT 1", [[4]]),
+    ("pinot", f"SELECT DATEDIFF('DAY', {TS}, {TS2}) FROM {B} LIMIT 1", [[4]]),
+    ("trino", f"SELECT DATE_DIFF('day', {TS}, {TS2}) FROM {B} LIMIT 1", [[4]]),
+    ("mysql", f"SELECT DATEDIFF({TS2}, {TS}) FROM {B} LIMIT 1", [[4]]),
+    ("bigquery", f"SELECT DATE_DIFF({TS2}, {TS}, DAY) FROM {B} LIMIT 1", [[4]]),
+    ("snowflake", f"SELECT DATEDIFF(day, {TS}, {TS2}) FROM {B} LIMIT 1", [[4]]),
+    ("postgres", f'SELECT STDDEV("homeRuns") - STDDEV_SAMP("homeRuns") FROM {B}', [[0.0]]),
+    ("postgres", f'SELECT VARIANCE("homeRuns") - VAR_SAMP("homeRuns") FROM {B}', [[0.0]]),
+    (
+        "trino",
+        f'SELECT APPROX_PERCENTILE("homeRuns", 0.5) - PERCENTILETDIGEST("homeRuns", 50) FROM {B}',
+        [[0.0]],
+    ),
+    ("trino", f'SELECT APPROX_DISTINCT("teamID") - DISTINCTCOUNTHLL("teamID") FROM {B}', [[0]]),
+    ("postgres", f"SELECT SUBSTRING('abcdef', 3) FROM {B} LIMIT 1", [["cdef"]]),
+    ("pinot", f"SELECT SUBSTR('abcdef', 1, 4) FROM {B} LIMIT 1", [["bcd"]]),
+    ("pinot", f"SELECT SUBSTR('abcdef', 1, -1) FROM {B} LIMIT 1", [["bcdef"]]),
+    ("pinot", f"SELECT STRPOS('abc', 'c') FROM {B} LIMIT 1", [[2]]),
+    ("postgres", f"SELECT STRPOS('abc', 'z') FROM {B} LIMIT 1", [[0]]),
+    ("postgres", f"SELECT COUNT(*) FROM {B} WHERE \"playerName\" ILIKE 'joshua aaron'", [[15]]),
 ]

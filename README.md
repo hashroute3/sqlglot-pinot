@@ -52,9 +52,29 @@ only the differences are overridden.
 | `TIMESTAMP WITH TIME ZONE` | `TIMESTAMP` (Pinot stores UTC milliseconds) |
 | `` `col` `` (MySQL) | `"col"` |
 | `j ->> 'a'` | `JSON_EXTRACT_SCALAR(j, '$.a', 'STRING')` |
+| `CONCAT(a, '_', b)` | `CONCAT(CONCAT(a, '_'), b)` |
+| `CONCAT_WS('-', a, b, c)` | `CONCAT(CONCAT(a, b, '-'), c, '-')` |
+| `STRPOS(s, 'a')` | `STRPOS(s, 'a') + 1` |
+
+Some Pinot functions share a name with a standard one but mean something
+different, and Pinot runs the standard form without an error. The dialect
+translates them:
+
+- **`CONCAT`**: Pinot's third argument is a separator, so `CONCAT(a, '_', b)`
+  would join `a` and `'_'` with `b` between them. Pinot also takes at most two
+  values, so longer lists become nested calls.
+- **`STRPOS`**: Pinot counts from 0 and returns -1 when the string is absent;
+  the standard counts from 1 and returns 0.
+- **`SUBSTR`**: Pinot's `SUBSTR(s, start, end)` counts from 0 and takes an end
+  index, not a length. Its `SUBSTRING` is the standard one, so standard
+  `SUBSTRING` is kept as is.
 
 When it parses Pinot SQL, it keeps Pinot's own forms:
 - `DATEDIFF(unit, start, end)` keeps all three arguments.
+- `CONCAT(a, b, separator)` and `STRPOS(s, sub)` keep Pinot's meaning, so they
+  round-trip unchanged and become the right functions in other dialects.
+- `SUBSTR(s, start, end)` with literal bounds becomes the equivalent standard
+  `SUBSTRING(s, start + 1, end - start)`.
 - `JSON_EXTRACT_SCALAR(json, path, type, default)` keeps its type and default.
 - Function names keep the case they were written in, such as `ToDateTime` and `ago`.
 - Pinot's types (`LONG`, `STRING`, `BIG_DECIMAL`, `BYTES`) and `LIMIT n OFFSET m` are unchanged.
@@ -62,13 +82,17 @@ When it parses Pinot SQL, it keeps Pinot's own forms:
 ## How it is tested
 
 [`tests/corpus.py`](tests/corpus.py) is a set of queries against the tables in
-Pinot's batch QuickStart. It has 50 Pinot queries that have to round-trip
-unchanged, and 29 queries from Postgres, Trino, MySQL, BigQuery, DuckDB and
-Snowflake that have to become SQL Pinot accepts.
+Pinot's batch QuickStart:
+
+- 52 Pinot queries that have to round-trip unchanged;
+- 29 queries from Postgres, Trino, MySQL, BigQuery, DuckDB and Snowflake that
+  have to become SQL Pinot accepts;
+- 23 queries whose results are checked against the value the source dialect
+  means, which catches SQL that Pinot runs but reads differently.
 
 The unit tests check the generated SQL text. The live tests send every query to
 a real Pinot broker, and CI runs them against Pinot 1.4.0, 1.5.1 and 1.6.0. All
-79 pass on each of those releases with the multi-stage engine.
+104 pass on each of those releases with the multi-stage engine.
 `scripts/check_versions.sh 1.6.0 1.5.1` runs the same check against fresh
 QuickStart containers on both engines.
 
@@ -84,12 +108,13 @@ PINOT_BROKER_URL=http://127.0.0.1:8000 pytest
 - **The target is the multi-stage engine.** Pinot's single-stage engine has no
   joins, CTEs, window functions, `||`, interval arithmetic or `CAST(... AS
   DATE)`, so queries that use them fail there whatever dialect wrote them. The
-  rest of the corpus (73 of 79) also passes on the single-stage engine.
+  rest of the corpus (97 of 104) also passes on the single-stage engine.
 - **Percentiles are approximate.** `APPROX_PERCENTILE` maps to Pinot's
   t-digest estimate. Exact `PERCENTILE_CONT` is not translated.
 - **Pinot-only functions pass through as written.** Functions such as
   `ToDateTime`, `JSON_MATCH` or `ago` survive a Pinot round trip but are not
-  rewritten for other dialects.
+  rewritten for other dialects. The same goes for `SUBSTR` with non-literal
+  bounds and for `STRPOS` with an occurrence argument.
 
 ## License
 
