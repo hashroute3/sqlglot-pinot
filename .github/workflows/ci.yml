@@ -52,11 +52,16 @@ jobs:
             -e JAVA_OPTS="-Xms1G -Xmx2G" \
             apachepinot/pinot:${{ matrix.pinot }} QuickStart -type batch
       - name: Wait for the sample tables
+        # The QuickStart loads its tables one after another; wait for every
+        # table the corpus queries, not just the first.
         run: |
-          for i in $(seq 1 90); do
-            if curl -sf -X POST http://127.0.0.1:8000/query/sql \
-                -H 'Content-Type: application/json' \
-                -d '{"sql":"SELECT COUNT(*) FROM baseballStats"}' | grep -q '\[\[97889\]\]'; then
+          ready() {
+            curl -sf -X POST http://127.0.0.1:8000/query/sql \
+              -H 'Content-Type: application/json' \
+              -d "{\"sql\":\"SELECT COUNT(*) FROM $1\"}" | grep -q '"rows":\[\[[1-9]'
+          }
+          for i in $(seq 1 120); do
+            if ready baseballStats && ready airlineStats && ready githubEvents && ready dimBaseballTeams; then
               exit 0
             fi
             sleep 5
