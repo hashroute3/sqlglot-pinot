@@ -3,6 +3,7 @@
 [![CI](https://github.com/hashroute3/sqlglot-pinot/actions/workflows/ci.yml/badge.svg)](https://github.com/hashroute3/sqlglot-pinot/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/sqlglot-pinot)](https://pypi.org/project/sqlglot-pinot/)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/hashroute3/sqlglot-pinot/badge)](https://scorecard.dev/viewer/?uri=github.com/hashroute3/sqlglot-pinot)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17329/badge)](https://www.bestpractices.dev/projects/17329)
 
 An [Apache Pinot](https://pinot.apache.org/) dialect for
 [sqlglot](https://github.com/tobymao/sqlglot), packaged as a
