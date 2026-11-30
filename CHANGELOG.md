@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.3 (2026-11-30)
+
+### Fixed
+
+- The translated `STRPOS(s, x) + 1` is now parenthesized inside other
+  operators. `2 * POSITION('b' IN s)` was written as `2 * STRPOS(s, 'b') + 1`,
+  which Pinot evaluates as `(2 * STRPOS(s, 'b')) + 1`; it is now
+  `2 * (STRPOS(s, 'b') + 1)`.
+
 ## 0.1.2 (2026-11-29)
 
 ### Fixed
