@@ -161,5 +161,7 @@ SEMANTICS = [
     ("pinot", f"SELECT SUBSTR('abcdef', 1, -1) FROM {B} LIMIT 1", [["bcdef"]]),
     ("pinot", f"SELECT STRPOS('abc', 'c') FROM {B} LIMIT 1", [[2]]),
     ("postgres", f"SELECT STRPOS('abc', 'z') FROM {B} LIMIT 1", [[0]]),
+    ("postgres", f"SELECT 2 * STRPOS('abc', 'c') FROM {B} LIMIT 1", [[6]]),
+    ("postgres", f"SELECT 10 - STRPOS('abc', 'c') FROM {B} LIMIT 1", [[7]]),
     ("postgres", f"SELECT COUNT(*) FROM {B} WHERE \"playerName\" ILIKE 'joshua aaron'", [[15]]),
 ]

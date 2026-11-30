@@ -135,6 +135,12 @@ def test_cross_corpus_generates_without_errors():
         # Pinot's STRPOS is 0-based; the standard position is 1-based.
         ("postgres", "SELECT STRPOS(s, 'a')", "SELECT STRPOS(s, 'a') + 1"),
         ("pinot", "SELECT STRPOS(s, 'a')", "SELECT STRPOS(s, 'a')"),
+        # The translated position keeps its value inside other operators.
+        ("postgres", "SELECT 2 * STRPOS(s, 'a')", "SELECT 2 * (STRPOS(s, 'a') + 1)"),
+        ("postgres", "SELECT -STRPOS(s, 'a')", "SELECT -(STRPOS(s, 'a') + 1)"),
+        ("postgres", "SELECT STRPOS(s, 'a') - 2", "SELECT (STRPOS(s, 'a') + 1) - 2"),
+        ("postgres", "SELECT STRPOS(s, 'a') - 1", "SELECT STRPOS(s, 'a')"),
+        ("pinot", "SELECT 2 * STRPOS(s, 'a')", "SELECT 2 * STRPOS(s, 'a')"),
     ],
 )
 def test_functions_pinot_reads_differently(read, sql, expected):
