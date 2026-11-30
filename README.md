@@ -91,12 +91,12 @@ Pinot's batch QuickStart:
 - 52 Pinot queries that have to round-trip unchanged;
 - 29 queries from Postgres, Trino, MySQL, BigQuery, DuckDB and Snowflake that
   have to become SQL Pinot accepts;
-- 23 queries whose results are checked against the value the source dialect
+- 25 queries whose results are checked against the value the source dialect
   means, which catches SQL that Pinot runs but reads differently.
 
 The unit tests check the generated SQL text. The live tests send every query to
 a real Pinot broker, and CI runs them against Pinot 1.4.0, 1.5.1 and 1.6.0. All
-104 pass on each of those releases with the multi-stage engine.
+106 pass on each of those releases with the multi-stage engine.
 `scripts/check_versions.sh 1.6.0 1.5.1` runs the same check against fresh
 QuickStart containers on both engines.
 
@@ -112,13 +112,20 @@ PINOT_BROKER_URL=http://127.0.0.1:8000 pytest
 - **The target is the multi-stage engine.** Pinot's single-stage engine has no
   joins, CTEs, window functions, `||`, interval arithmetic or `CAST(... AS
   DATE)`, so queries that use them fail there whatever dialect wrote them. The
-  rest of the corpus (97 of 104) also passes on the single-stage engine.
+  rest of the corpus (99 of 106) also passes on the single-stage engine.
 - **Percentiles are approximate.** `APPROX_PERCENTILE` maps to Pinot's
   t-digest estimate. Exact `PERCENTILE_CONT` is not translated.
 - **Pinot-only functions pass through as written.** Functions such as
   `ToDateTime`, `JSON_MATCH` or `ago` survive a Pinot round trip but are not
   rewritten for other dialects. The same goes for `SUBSTR` with non-literal
   bounds and for `STRPOS` with an occurrence argument.
+
+## Contributing
+
+Bug reports and pull requests are welcome: see
+[CONTRIBUTING.md](CONTRIBUTING.md) for how to report a problem, run the tests and
+send a change. Report security problems privately, as described in
+[SECURITY.md](SECURITY.md). Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
