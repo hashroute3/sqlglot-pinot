@@ -60,6 +60,7 @@ only the differences are overridden.
 | `CONCAT(a, '_', b)` | `CONCAT(CONCAT(a, '_'), b)` |
 | `CONCAT_WS('-', a, b, c)` | `CONCAT(CONCAT(a, b, '-'), c, '-')` |
 | `STRPOS(s, 'a')` | `STRPOS(s, 'a') + 1` |
+| `ROUND(x, 2)` | `ROUND_DECIMAL(x, 2)` |
 
 Some Pinot functions share a name with a standard one but mean something
 different, and Pinot runs the standard form without an error. The dialect
@@ -73,11 +74,18 @@ translates them:
 - **`SUBSTR`**: Pinot's `SUBSTR(s, start, end)` counts from 0 and takes an end
   index, not a length. Its `SUBSTRING` is the standard one, so standard
   `SUBSTRING` is kept as is.
+- **`ROUND`**: Pinot's `ROUND(x, n)` rounds down to a multiple of `n` (a time
+  bucket), so `ROUND(1.255, 2)` is 0. The standard round is written as
+  `ROUND_DECIMAL`, which returns a `DOUBLE` and rounds halves up.
+
+`STRPOS` with a start position or occurrence raises `UnsupportedError`, since
+Pinot's has neither and dropping it would return the first match.
 
 When it parses Pinot SQL, it keeps Pinot's own forms:
 - `DATEDIFF(unit, start, end)` keeps all three arguments.
-- `CONCAT(a, b, separator)` and `STRPOS(s, sub)` keep Pinot's meaning, so they
-  round-trip unchanged and become the right functions in other dialects.
+- `CONCAT(a, b, separator)`, `STRPOS(s, sub)` and `ROUND_DECIMAL(x, n)` keep
+  Pinot's meaning, so they round-trip unchanged and become the right functions
+  in other dialects. Pinot's `ROUND(x, n)` is kept as written.
 - `SUBSTR(s, start, end)` with literal bounds becomes the equivalent standard
   `SUBSTRING(s, start + 1, end - start)`.
 - `JSON_EXTRACT_SCALAR(json, path, type, default)` keeps its type and default.
@@ -89,15 +97,15 @@ When it parses Pinot SQL, it keeps Pinot's own forms:
 [`tests/corpus.py`](tests/corpus.py) is a set of queries against the tables in
 Pinot's batch QuickStart:
 
-- 52 Pinot queries that have to round-trip unchanged;
+- 54 Pinot queries that have to round-trip unchanged;
 - 29 queries from Postgres, Trino, MySQL, BigQuery, DuckDB and Snowflake that
   have to become SQL Pinot accepts;
-- 25 queries whose results are checked against the value the source dialect
+- 27 queries whose results are checked against the value the source dialect
   means, which catches SQL that Pinot runs but reads differently.
 
 The unit tests check the generated SQL text. The live tests send every query to
 a real Pinot broker, and CI runs them against Pinot 1.4.0, 1.5.1 and 1.6.0. All
-106 pass on each of those releases with the multi-stage engine.
+110 pass on each of those releases with the multi-stage engine.
 `scripts/check_versions.sh 1.6.0 1.5.1` runs the same check against fresh
 QuickStart containers on both engines.
 
@@ -113,13 +121,14 @@ PINOT_BROKER_URL=http://127.0.0.1:8000 pytest
 - **The target is the multi-stage engine.** Pinot's single-stage engine has no
   joins, CTEs, window functions, `||`, interval arithmetic or `CAST(... AS
   DATE)`, so queries that use them fail there whatever dialect wrote them. The
-  rest of the corpus (99 of 106) also passes on the single-stage engine.
+  rest of the corpus (103 of 110) also passes on the single-stage engine.
 - **Percentiles are approximate.** `APPROX_PERCENTILE` maps to Pinot's
   t-digest estimate. Exact `PERCENTILE_CONT` is not translated.
 - **Pinot-only functions pass through as written.** Functions such as
   `ToDateTime`, `JSON_MATCH` or `ago` survive a Pinot round trip but are not
   rewritten for other dialects. The same goes for `SUBSTR` with non-literal
-  bounds and for `STRPOS` with an occurrence argument.
+  bounds, for `STRPOS` with an occurrence argument and for Pinot's bucketing
+  `ROUND(x, n)`.
 
 ## Contributing
 

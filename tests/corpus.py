@@ -18,6 +18,8 @@ NATIVE = [
     # Identifiers, literals, casts and Pinot's own type names
     (f'SELECT "teamID", "playerName" FROM {B} LIMIT 5', None),
     (f'SELECT CAST("homeRuns" AS LONG) FROM {B} LIMIT 1', None),
+    (f'SELECT ROUND("homeRuns", 10) FROM {B} LIMIT 1', None),
+    (f'SELECT ROUND_DECIMAL(CAST("homeRuns" AS DOUBLE) / 7, 2) FROM {B} LIMIT 1', None),
     (f'SELECT CAST("homeRuns" AS STRING) FROM {B} LIMIT 1', None),
     (f'SELECT CAST("homeRuns" AS BIG_DECIMAL) FROM {B} LIMIT 1', None),
     (f'SELECT CAST("homeRuns" AS DOUBLE) FROM {B} LIMIT 1', None),
@@ -163,5 +165,7 @@ SEMANTICS = [
     ("postgres", f"SELECT STRPOS('abc', 'z') FROM {B} LIMIT 1", [[0]]),
     ("postgres", f"SELECT 2 * STRPOS('abc', 'c') FROM {B} LIMIT 1", [[6]]),
     ("postgres", f"SELECT 10 - STRPOS('abc', 'c') FROM {B} LIMIT 1", [[7]]),
+    ("trino", f"SELECT ROUND(2.567, 2) FROM {B} LIMIT 1", [[2.57]]),
+    ("pinot", f"SELECT ROUND(17, 5) FROM {B} LIMIT 1", [[15]]),
     ("postgres", f"SELECT COUNT(*) FROM {B} WHERE \"playerName\" ILIKE 'joshua aaron'", [[15]]),
 ]

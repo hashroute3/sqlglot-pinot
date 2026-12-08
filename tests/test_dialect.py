@@ -143,10 +143,38 @@ def test_cross_corpus_generates_without_errors():
         ("postgres", "SELECT STRPOS(s, 'a') - 2", "SELECT (STRPOS(s, 'a') + 1) - 2"),
         ("postgres", "SELECT STRPOS(s, 'a') - 1", "SELECT STRPOS(s, 'a')"),
         ("pinot", "SELECT 2 * STRPOS(s, 'a')", "SELECT 2 * STRPOS(s, 'a')"),
+        # Pinot's ROUND(x, n) rounds to a multiple of n; ROUND_DECIMAL is the
+        # standard round.
+        (
+            "postgres",
+            "SELECT ROUND(x, 2), ROUND(x)",
+            "SELECT ROUND_DECIMAL(x, 2), ROUND_DECIMAL(x)",
+        ),
+        ("pinot", "SELECT ROUND(ts, 3600000)", "SELECT ROUND(ts, 3600000)"),
+        ("pinot", "SELECT ROUND_DECIMAL(x, 2)", "SELECT ROUND_DECIMAL(x, 2)"),
     ],
 )
 def test_functions_pinot_reads_differently(read, sql, expected):
     assert pinot(sql, read=read) == expected
+
+
+@pytest.mark.parametrize(
+    "read,sql",
+    [
+        ("trino", "SELECT STRPOS(s, 'a', 2)"),
+        ("postgres", "SELECT STRPOS(s, 'a', 2) - 1"),
+    ],
+)
+def test_strpos_with_occurrence_is_refused(read, sql):
+    # Pinot's STRPOS has no start position or occurrence; dropping it would
+    # return the first match instead.
+    expression = sqlglot.parse_one(sql, read=read)
+    assert any(
+        e.args.get("position") or e.args.get("occurrence")
+        for e in expression.find_all(sqlglot.exp.StrPosition)
+    )
+    with pytest.raises(sqlglot.errors.UnsupportedError):
+        expression.sql(dialect="pinot")
 
 
 @pytest.mark.parametrize(
@@ -155,6 +183,7 @@ def test_functions_pinot_reads_differently(read, sql, expected):
         ("SELECT CONCAT(a, b, '-')", "duckdb", "SELECT CONCAT_WS('-', a, b)"),
         ("SELECT SUBSTR(s, 1, 4)", "postgres", "SELECT SUBSTRING(s FROM 2 FOR 3)"),
         ("SELECT STRPOS(s, 'a')", "postgres", "SELECT POSITION('a' IN s) - 1"),
+        ("SELECT ROUND_DECIMAL(x, 2)", "postgres", "SELECT ROUND(x, 2)"),
     ],
 )
 def test_pinot_semantics_carry_to_other_dialects(sql, write, expected):
