@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Fixed
+
+- `ROUND(x, n)` is now written as `ROUND_DECIMAL(x, n)`. Pinot's `ROUND(x, n)`
+  rounds down to a multiple of `n`, so `ROUND(1.255, 2)` ran and returned 0.
+  Pinot's own `ROUND` is kept as written when parsing Pinot SQL, and
+  `ROUND_DECIMAL` becomes `ROUND` in other dialects.
+- `STRPOS` with a start position or occurrence now raises `UnsupportedError`
+  instead of logging a warning and dropping the argument, which returned the
+  first match.
+
 ## 0.1.3 (2026-11-30)
 
 ### Fixed

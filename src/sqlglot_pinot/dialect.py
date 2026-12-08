@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from sqlglot import exp, generator
 from sqlglot.dialects.trino import Trino
+from sqlglot.errors import UnsupportedError
 from sqlglot.helper import seq_get
 from sqlglot.tokens import TokenType
 
@@ -127,13 +128,30 @@ def _strpos(args: list) -> exp.Expr:
 
 
 def _strpos_sql(self: generator.Generator, expression: exp.StrPosition) -> str:
+    # Raised rather than logged: dropping the argument would return the first
+    # match instead of the one asked for, with no error.
     if expression.args.get("position") or expression.args.get("occurrence"):
-        self.unsupported("Pinot's STRPOS takes no start position")
+        raise UnsupportedError("Pinot's STRPOS takes no start position or occurrence")
     sql = f"{self.func('STRPOS', expression.this, expression.args.get('substr'))} + 1"
     # Inside another operator, 2 * STRPOS(s, x) + 1 would bind the + 1 last.
     if isinstance(expression.parent, (exp.Binary, exp.Unary)):
         return f"({sql})"
     return sql
+
+
+def _round(args: list) -> exp.Expr:
+    # Pinot's ROUND(x, n) rounds down to a multiple of n (a time bucket), not
+    # to n decimal places, so it is kept as written.
+    return exp.Anonymous(this="ROUND", expressions=args)
+
+
+def _round_decimal(args: list) -> exp.Expr:
+    # Pinot's ROUND_DECIMAL(x, n) is the standard round to n places.
+    return exp.Round(this=seq_get(args, 0), decimals=seq_get(args, 1))
+
+
+def _round_sql(self: generator.Generator, expression: exp.Round) -> str:
+    return self.func("ROUND_DECIMAL", expression.this, expression.args.get("decimals"))
 
 
 def _sub_sql(self: generator.Generator, expression: exp.Sub) -> str:
@@ -193,6 +211,8 @@ class Pinot(Trino):
             **Trino.Parser.FUNCTIONS,
             "CONCAT": _concat,
             "STRPOS": _strpos,
+            "ROUND": _round,
+            "ROUND_DECIMAL": _round_decimal,
             "SUBSTR": _substr,
             "DATEDIFF": _date_diff,
             "TIMESTAMPDIFF": _timestamp_diff,
@@ -245,6 +265,7 @@ class Pinot(Trino):
             exp.StartsWith: lambda self, e: self.func("STARTSWITH", e.this, e.expression),
             exp.Substring: _substring_sql,
             exp.StrPosition: _strpos_sql,
+            exp.Round: _round_sql,
             exp.Sub: _sub_sql,
             exp.DPipe: lambda self, e: self.binary(e, "||"),
             exp.Stddev: lambda self, e: self.func("STDDEV_SAMP", e.this),
