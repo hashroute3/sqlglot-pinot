@@ -87,22 +87,24 @@ def test_other_dialects_to_pinot(read, sql, expected):
     [
         (
             "trino",
-            "SELECT DATE_DIFF('DAY', a, b), APPROX_DISTINCT(x), APPROX_PERCENTILE(x, 0.9), CURRENT_TIMESTAMP",
+            "SELECT DATE_DIFF('DAY', a, b), APPROX_DISTINCT(x), APPROX_PERCENTILE(x, 0.9), CURRENT_TIMESTAMP FROM t",
         ),
         (
             "bigquery",
-            "SELECT DATE_DIFF(b, a, DAY), APPROX_COUNT_DISTINCT(x), APPROX_QUANTILES(x, 10)[9], CURRENT_TIMESTAMP()",
+            "SELECT DATE_DIFF(b, a, DAY), APPROX_COUNT_DISTINCT(x), APPROX_QUANTILES(x, 10)[9], CURRENT_TIMESTAMP() FROM t",
         ),
         (
             "snowflake",
-            "SELECT DATEDIFF(DAY, a, b), APPROX_COUNT_DISTINCT(x), APPROX_PERCENTILE(x, 0.9), CURRENT_TIMESTAMP()",
+            "SELECT DATEDIFF(DAY, a, b), APPROX_COUNT_DISTINCT(x), APPROX_PERCENTILE(x, 0.9), CURRENT_TIMESTAMP() FROM t",
         ),
     ],
 )
 def test_pinot_to_other_dialects(write, expected):
     if write == "bigquery" and SQLGLOT_MAJOR < 30:
         pytest.skip("sqlglot 29's BigQuery generator writes APPROX_QUANTILE")
-    sql = "SELECT DATEDIFF('DAY', a, b), DISTINCTCOUNTHLL(x), PERCENTILETDIGEST(x, 90), NOW()"
+    sql = (
+        "SELECT DATEDIFF('DAY', a, b), DISTINCTCOUNTHLL(x), PERCENTILETDIGEST(x, 90), NOW() FROM t"
+    )
     assert sqlglot.transpile(sql, read="pinot", write=write)[0] == expected
 
 
