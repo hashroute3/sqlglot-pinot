@@ -102,7 +102,9 @@ def test_other_dialects_to_pinot(read, sql, expected):
 def test_pinot_to_other_dialects(write, expected):
     if write == "bigquery" and SQLGLOT_MAJOR < 30:
         pytest.skip("sqlglot 29's BigQuery generator writes APPROX_QUANTILE")
-    sql = "SELECT DATEDIFF('DAY', a, b), DISTINCTCOUNTHLL(x), PERCENTILETDIGEST(x, 90), NOW() FROM t"
+    sql = (
+        "SELECT DATEDIFF('DAY', a, b), DISTINCTCOUNTHLL(x), PERCENTILETDIGEST(x, 90), NOW() FROM t"
+    )
     assert sqlglot.transpile(sql, read="pinot", write=write)[0] == expected
 
 
